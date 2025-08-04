@@ -195,41 +195,132 @@ def show_results_interface():
     with col1:
         st.markdown("### Your Personality Profile")
         
-        # Create radar chart
+        # Create playful radar chart
         traits = list(results['scores'].keys())
         values = list(results['scores'].values())
         
+        # Define playful colors and emojis for each trait
+        trait_colors = {
+            'Openness': '#FF6B6B',          # Coral red
+            'Conscientiousness': '#4ECDC4', # Turquoise
+            'Extraversion': '#45B7D1',      # Sky blue
+            'Agreeableness': '#96CEB4',     # Sage green
+            'Neuroticism': '#FFEAA7'        # Soft yellow
+        }
+        
+        trait_emojis = {
+            'Openness': '🌟',
+            'Conscientiousness': '📋',
+            'Extraversion': '🎉',
+            'Agreeableness': '🤝',
+            'Neuroticism': '😌'
+        }
+        
+        # Add emojis to trait names
+        enhanced_traits = [f"{trait_emojis.get(trait, '')} {trait}" for trait in traits]
+        
         fig = go.Figure()
         
+        # Add the main radar trace with gradient effect
         fig.add_trace(go.Scatterpolar(
             r=values,
-            theta=traits,
+            theta=enhanced_traits,
             fill='toself',
-            name='Your Scores',
-            line_color='rgb(0, 123, 255)',
-            fillcolor='rgba(0, 123, 255, 0.3)'
+            name='Your Personality',
+            line=dict(color='rgb(75, 0, 130)', width=3),  # Indigo line
+            fillcolor='rgba(138, 43, 226, 0.15)',  # Light purple fill
+            marker=dict(
+                size=12,
+                color=values,
+                colorscale='Viridis',
+                showscale=False,
+                line=dict(color='white', width=2)
+            ),
+            hovertemplate='<b>%{theta}</b><br>Score: %{r}/100<extra></extra>'
         ))
+        
+        # Add reference circles for better visualization
+        for score in [25, 50, 75]:
+            fig.add_trace(go.Scatterpolar(
+                r=[score] * len(traits),
+                theta=enhanced_traits,
+                mode='lines',
+                line=dict(color='rgba(128, 128, 128, 0.2)', width=1, dash='dot'),
+                showlegend=False,
+                hoverinfo='skip'
+            ))
         
         fig.update_layout(
             polar=dict(
+                bgcolor='rgba(240, 248, 255, 0.8)',  # Light blue background
                 radialaxis=dict(
                     visible=True,
-                    range=[0, 100]
-                )),
+                    range=[0, 100],
+                    tickfont=dict(size=12, color='#2C3E50'),
+                    gridcolor='rgba(128, 128, 128, 0.3)',
+                    linecolor='rgba(128, 128, 128, 0.3)'
+                ),
+                angularaxis=dict(
+                    tickfont=dict(size=14, color='#2C3E50', family='Arial Black'),
+                    gridcolor='rgba(128, 128, 128, 0.3)',
+                    linecolor='rgba(128, 128, 128, 0.3)'
+                )
+            ),
             showlegend=False,
-            title="Your Big Five Personality Profile",
-            height=500
+            title=dict(
+                text="🧠 Your Personality Profile 🎨",
+                font=dict(size=20, color='#2C3E50', family='Arial Black'),
+                x=0.5
+            ),
+            height=550,
+            paper_bgcolor='rgba(255, 255, 255, 0.9)',
+            plot_bgcolor='rgba(255, 255, 255, 0.9)',
+            font=dict(family='Arial', size=12, color='#2C3E50')
         )
         
         st.plotly_chart(fig, use_container_width=True)
     
     with col2:
-        st.markdown("### Quick Summary")
+        st.markdown("### 📊 Quick Summary")
+        
+        trait_emojis = {
+            'Openness': '🌟',
+            'Conscientiousness': '📋',
+            'Extraversion': '🎉',
+            'Agreeableness': '🤝',
+            'Neuroticism': '😌'
+        }
+        
         for trait, score in results['scores'].items():
             level = get_score_level(score)
-            st.metric(trait, f"{score}/100", level)
+            emoji = trait_emojis.get(trait, '')
+            
+            # Create colorful metric display
+            if score >= 80:
+                delta_color = "normal"
+                level_emoji = "🔥"
+            elif score >= 60:
+                delta_color = "normal"
+                level_emoji = "⭐"
+            elif score >= 40:
+                delta_color = "off"
+                level_emoji = "⚡"
+            elif score >= 20:
+                delta_color = "inverse"
+                level_emoji = "🔹"
+            else:
+                delta_color = "inverse"
+                level_emoji = "💙"
+            
+            st.metric(
+                label=f"{emoji} {trait}",
+                value=f"{score}/100",
+                delta=f"{level_emoji} {level}",
+                delta_color=delta_color
+            )
         
-        st.markdown(f"**Test completed:** {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+        st.markdown(f"🕒 **Completed:** {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+        st.markdown("✨ **Your unique personality snapshot!**")
     
     # Detailed trait descriptions
     st.markdown("---")
@@ -244,15 +335,64 @@ def show_results_interface():
                 st.markdown(description)
             
             with col2:
-                # Mini bar chart for this trait
-                fig_bar = px.bar(
-                    x=[trait],
+                # Mini playful bar chart for this trait
+                trait_colors = {
+                    'Openness': '#FF6B6B',
+                    'Conscientiousness': '#4ECDC4',
+                    'Extraversion': '#45B7D1',
+                    'Agreeableness': '#96CEB4',
+                    'Neuroticism': '#FFEAA7'
+                }
+                
+                trait_emojis = {
+                    'Openness': '🌟',
+                    'Conscientiousness': '📋',
+                    'Extraversion': '🎉',
+                    'Agreeableness': '🤝',
+                    'Neuroticism': '😌'
+                }
+                
+                color = trait_colors.get(trait, '#0078ff')
+                emoji = trait_emojis.get(trait, '')
+                
+                fig_bar = go.Figure()
+                fig_bar.add_trace(go.Bar(
+                    x=[f"{emoji} {trait}"],
                     y=[score],
-                    title=f"{trait} Score",
-                    range_y=[0, 100],
-                    color_discrete_sequence=['#0078ff']
+                    marker=dict(
+                        color=color,
+                        line=dict(color='white', width=2),
+                        pattern=dict(
+                            shape='',
+                            bgcolor=color,
+                            fgcolor='white'
+                        )
+                    ),
+                    text=[f"{score}"],
+                    textposition='inside',
+                    textfont=dict(size=16, color='white', family='Arial Black'),
+                    hovertemplate=f'<b>{trait}</b><br>Score: {score}/100<extra></extra>'
+                ))
+                
+                fig_bar.update_layout(
+                    title=dict(
+                        text=f"{emoji} {trait}",
+                        font=dict(size=14, color='#2C3E50', family='Arial Black')
+                    ),
+                    yaxis=dict(
+                        range=[0, 100],
+                        tickfont=dict(size=10, color='#2C3E50'),
+                        gridcolor='rgba(128, 128, 128, 0.2)'
+                    ),
+                    xaxis=dict(
+                        tickfont=dict(size=10, color='#2C3E50')
+                    ),
+                    height=200,
+                    showlegend=False,
+                    paper_bgcolor='rgba(255, 255, 255, 0.9)',
+                    plot_bgcolor='rgba(255, 255, 255, 0.9)',
+                    margin=dict(l=20, r=20, t=40, b=20)
                 )
-                fig_bar.update_layout(height=200, showlegend=False)
                 st.plotly_chart(fig_bar, use_container_width=True)
     
     # Recommendations
@@ -341,28 +481,82 @@ def show_comparison():
     
     df = pd.DataFrame(comparison_data)
     
-    # Create comparison chart
+    # Create playful comparison chart
+    trait_colors = {
+        'Openness': '#FF6B6B',
+        'Conscientiousness': '#4ECDC4',
+        'Extraversion': '#45B7D1',
+        'Agreeableness': '#96CEB4',
+        'Neuroticism': '#FFEAA7'
+    }
+    
+    trait_emojis = {
+        'Openness': '🌟',
+        'Conscientiousness': '📋',
+        'Extraversion': '🎉',
+        'Agreeableness': '🤝',
+        'Neuroticism': '😌'
+    }
+    
+    # Add emojis to trait names for the chart
+    enhanced_trait_names = [f"{trait_emojis.get(trait, '')} {trait}" for trait in df['Trait']]
+    trait_chart_colors = [trait_colors.get(trait, '#0078ff') for trait in df['Trait']]
+    
     fig = go.Figure()
     
     fig.add_trace(go.Bar(
-        name='Your Score',
-        x=df['Trait'],
+        name='🎯 Your Score',
+        x=enhanced_trait_names,
         y=df['Your Score'],
-        marker_color='rgb(0, 123, 255)'
+        marker=dict(
+            color=trait_chart_colors,
+            line=dict(color='white', width=2)
+        ),
+        text=df['Your Score'],
+        textposition='outside',
+        textfont=dict(size=12, color='#2C3E50', family='Arial Black'),
+        hovertemplate='<b>Your Score</b><br>%{x}: %{y}/100<extra></extra>'
     ))
     
     fig.add_trace(go.Bar(
-        name='Population Average',
-        x=df['Trait'],
+        name='📊 Population Average',
+        x=enhanced_trait_names,
         y=df['Population Average'],
-        marker_color='rgb(108, 117, 125)'
+        marker=dict(
+            color='rgba(128, 128, 128, 0.6)',
+            line=dict(color='white', width=2),
+            pattern=dict(shape='/', fgcolor='white', bgcolor='rgba(128, 128, 128, 0.6)')
+        ),
+        text=df['Population Average'],
+        textposition='outside',
+        textfont=dict(size=12, color='#2C3E50'),
+        hovertemplate='<b>Population Average</b><br>%{x}: %{y}/100<extra></extra>'
     ))
     
     fig.update_layout(
         barmode='group',
-        title='Your Scores vs Population Average',
-        yaxis_title='Score (0-100)',
-        height=400
+        title=dict(
+            text='🎯 Your Scores vs 📊 Population Average',
+            font=dict(size=18, color='#2C3E50', family='Arial Black'),
+            x=0.5
+        ),
+        yaxis=dict(
+            title='Score (0-100)',
+            titlefont=dict(size=14, color='#2C3E50', family='Arial Black'),
+            tickfont=dict(size=12, color='#2C3E50'),
+            gridcolor='rgba(128, 128, 128, 0.2)'
+        ),
+        xaxis=dict(
+            tickfont=dict(size=12, color='#2C3E50'),
+            tickangle=0
+        ),
+        height=450,
+        paper_bgcolor='rgba(255, 255, 255, 0.9)',
+        plot_bgcolor='rgba(255, 255, 255, 0.9)',
+        legend=dict(
+            font=dict(size=12, color='#2C3E50', family='Arial Black'),
+            bgcolor='rgba(255, 255, 255, 0.8)'
+        )
     )
     
     st.plotly_chart(fig, use_container_width=True)
