@@ -4,8 +4,15 @@ import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime
 import json
+import io
+from reportlab.lib.pagesizes import letter, A4
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import inch
+from reportlab.lib import colors
 from personality_test import PersonalityTest
 from results_analyzer import ResultsAnalyzer
+from mbti_analyzer import MBTIAnalyzer
 
 # Configure page
 st.set_page_config(
@@ -34,6 +41,12 @@ def main():
     if 'results' not in st.session_state:
         st.session_state.results = None
     
+    if 'user_info' not in st.session_state:
+        st.session_state.user_info = {}
+    
+    if 'user_info_collected' not in st.session_state:
+        st.session_state.user_info_collected = False
+    
     # Sidebar navigation
     st.sidebar.title("🧠 Personality Test")
     st.sidebar.markdown("---")
@@ -58,7 +71,9 @@ def main():
             export_results()
     
     # Main content area
-    if not st.session_state.test_completed:
+    if not st.session_state.user_info_collected:
+        show_user_info_form()
+    elif not st.session_state.test_completed:
         show_test_interface()
     else:
         show_results_interface()
@@ -69,8 +84,67 @@ def reset_test():
     st.session_state.responses = {}
     st.session_state.test_completed = False
     st.session_state.results = None
+    st.session_state.user_info_collected = False
+    st.session_state.user_info = {}
     if 'show_results' in st.session_state:
         del st.session_state.show_results
+
+def show_user_info_form():
+    """Display user information collection form"""
+    st.title("👋 Welcome to Your Personality Journey!")
+    st.markdown("### Let's get to know you better")
+    
+    st.markdown("""
+    Before we begin your personality assessment, we'd like to collect some basic information 
+    to provide you with more personalized results and recommendations.
+    """)
+    
+    with st.form("user_info_form"):
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            first_name = st.text_input("First Name *", placeholder="Enter your first name")
+            age = st.selectbox("Age Range", 
+                options=["Select age range", "18-25", "26-35", "36-45", "46-55", "56-65", "66+"])
+            occupation = st.selectbox("Occupation Field",
+                options=["Select field", "Technology", "Healthcare", "Education", "Business", 
+                        "Arts & Creative", "Science & Research", "Social Services", "Engineering",
+                        "Legal", "Finance", "Student", "Retired", "Other"])
+        
+        with col2:
+            last_name = st.text_input("Last Name", placeholder="Enter your last name (optional)")
+            gender = st.selectbox("Gender (Optional)", 
+                options=["Prefer not to say", "Female", "Male", "Non-binary", "Other"])
+            education = st.selectbox("Education Level",
+                options=["Select education", "High School", "Associate Degree", "Bachelor's Degree",
+                        "Master's Degree", "Doctorate", "Professional Degree", "Other"])
+        
+        purpose = st.selectbox("What brings you here today?",
+            options=["Select purpose", "Personal development", "Career guidance", "Self-awareness",
+                    "Team building", "Academic research", "Just curious", "Other"])
+        
+        st.markdown("---")
+        st.markdown("*Required fields are marked with *")
+        
+        submitted = st.form_submit_button("🚀 Continue to Personality Test", type="primary", use_container_width=True)
+        
+        if submitted:
+            if first_name and age != "Select age range":
+                st.session_state.user_info = {
+                    'first_name': first_name,
+                    'last_name': last_name,
+                    'age': age,
+                    'gender': gender,
+                    'occupation': occupation,
+                    'education': education,
+                    'purpose': purpose,
+                    'timestamp': datetime.now().isoformat()
+                }
+                st.session_state.user_info_collected = True
+                st.success(f"Welcome {first_name}! Let's begin your personality assessment.")
+                st.rerun()
+            else:
+                st.error("Please fill in all required fields (marked with *) before continuing.")
 
 def show_test_interface():
     """Display the personality test interface"""
@@ -175,7 +249,29 @@ def show_test_interface():
 def complete_test():
     """Complete the test and calculate results"""
     analyzer = ResultsAnalyzer()
-    st.session_state.results = analyzer.calculate_scores(st.session_state.responses)
+    mbti_analyzer = MBTIAnalyzer()
+    
+    # Calculate Big Five scores
+    big_five_results = analyzer.calculate_scores(st.session_state.responses)
+    
+    # Determine MBTI type
+    mbti_results = mbti_analyzer.determine_mbti_type(big_five_results['scores'])
+    
+    # Generate development suggestions
+    development_suggestions = mbti_analyzer.generate_development_suggestions(
+        mbti_results, big_five_results['scores']
+    )
+    
+    # Get compatibility insights
+    compatibility = mbti_analyzer.get_compatibility_insights(mbti_results['type'])
+    
+    # Combine all results
+    st.session_state.results = {
+        **big_five_results,
+        'mbti': mbti_results,
+        'development_suggestions': development_suggestions,
+        'compatibility': compatibility
+    }
     st.session_state.test_completed = True
 
 def show_results_interface():
@@ -184,10 +280,31 @@ def show_results_interface():
         st.error("No results available. Please take the test first.")
         return
     
-    st.title("🎉 Your Personality Test Results")
-    st.markdown("### Congratulations on completing the Big Five Personality Assessment!")
+    user_name = st.session_state.user_info.get('first_name', 'User')
+    st.title(f"🎉 {user_name}'s Personality Profile")
+    st.markdown("### Congratulations on completing your comprehensive personality assessment!")
     
     results = st.session_state.results
+    
+    # Add MBTI section at the top
+    if 'mbti' in results:
+        mbti = results['mbti']
+        st.markdown("---")
+        col1, col2 = st.columns([2, 1])
+        
+        with col1:
+            st.markdown(f"## 🎭 Your MBTI Type: **{mbti['type']}** - {mbti['name']}")
+            st.markdown(f"*{mbti['description']}*")
+            st.markdown(f"**Confidence Level:** {mbti['confidence']}%")
+        
+        with col2:
+            st.markdown("### 🎯 Type Breakdown")
+            for dimension, info in mbti['dimension_breakdown'].items():
+                st.metric(
+                    label=dimension,
+                    value=info['preference'],
+                    delta=f"{info['confidence']}% confidence"
+                )
     
     # Overall summary
     col1, col2 = st.columns([2, 1])
@@ -395,13 +512,59 @@ def show_results_interface():
                 )
                 st.plotly_chart(fig_bar, use_container_width=True)
     
-    # Recommendations
-    st.markdown("---")
-    st.markdown("### Personal Development Recommendations")
+    # MBTI Detailed Analysis
+    if 'mbti' in results:
+        mbti = results['mbti']
+        st.markdown("---")
+        st.markdown("### 🎭 MBTI Detailed Analysis")
+        
+        tab1, tab2, tab3, tab4 = st.tabs(["💪 Strengths", "⚠️ Growth Areas", "💼 Career Matches", "🌟 Famous People"])
+        
+        with tab1:
+            st.markdown("#### Your Natural Strengths:")
+            for strength in mbti['strengths']:
+                st.markdown(f"• **{strength}**")
+        
+        with tab2:
+            st.markdown("#### Areas for Development:")
+            for weakness in mbti['weaknesses']:
+                st.markdown(f"• {weakness}")
+        
+        with tab3:
+            st.markdown("#### Ideal Career Paths:")
+            for career in mbti['careers']:
+                st.markdown(f"• {career}")
+        
+        with tab4:
+            st.markdown("#### Famous People with Your Type:")
+            for person in mbti['famous_people']:
+                st.markdown(f"• {person}")
     
-    recommendations = generate_recommendations(results['scores'])
-    for rec in recommendations:
-        st.info(rec)
+    # Development Suggestions
+    st.markdown("---")
+    st.markdown("### 🚀 Personalized Development Plan")
+    
+    if 'development_suggestions' in results:
+        for suggestion in results['development_suggestions']:
+            priority_color = {
+                'High': '🔴',
+                'Medium': '🟡',
+                'Low': '🟢'
+            }.get(suggestion['priority'], '⚪')
+            
+            st.markdown(f"""
+            **{priority_color} {suggestion['category']} ({suggestion['priority']} Priority)**
+            
+            {suggestion['suggestion']}
+            """)
+            st.markdown("---")
+    
+    # Big Five Recommendations
+    big_five_recommendations = generate_recommendations(results['scores'])
+    if big_five_recommendations:
+        st.markdown("### 📈 Big Five Development Tips")
+        for rec in big_five_recommendations:
+            st.info(rec)
     
     # Action buttons
     st.markdown("---")
@@ -572,28 +735,178 @@ def show_comparison():
         else:
             st.info(f"**{row['Trait']}**: {diff:+.0f} points (near average)")
 
+def create_pdf_report():
+    """Create a comprehensive PDF report of personality test results"""
+    if st.session_state.results is None:
+        return None
+    
+    # Create a BytesIO buffer to store PDF
+    buffer = io.BytesIO()
+    
+    # Create PDF document
+    doc = SimpleDocTemplate(buffer, pagesize=A4)
+    styles = getSampleStyleSheet()
+    story = []
+    
+    # Custom styles
+    title_style = ParagraphStyle(
+        'CustomTitle',
+        parent=styles['Heading1'],
+        fontSize=24,
+        spaceAfter=30,
+        textColor=colors.darkblue
+    )
+    
+    heading_style = ParagraphStyle(
+        'CustomHeading',
+        parent=styles['Heading2'],
+        fontSize=16,
+        spaceAfter=12,
+        textColor=colors.darkblue
+    )
+    
+    # Get data
+    results = st.session_state.results
+    user_info = st.session_state.user_info
+    user_name = f"{user_info.get('first_name', '')} {user_info.get('last_name', '')}".strip()
+    if not user_name:
+        user_name = "User"
+    
+    # Title page
+    story.append(Paragraph(f"Personality Assessment Report", title_style))
+    story.append(Paragraph(f"for {user_name}", styles['Heading2']))
+    story.append(Spacer(1, 20))
+    story.append(Paragraph(f"Generated on: {datetime.now().strftime('%B %d, %Y at %I:%M %p')}", styles['Normal']))
+    story.append(Spacer(1, 40))
+    
+    # User Information
+    story.append(Paragraph("Personal Information", heading_style))
+    user_data = [
+        ['Name:', user_name],
+        ['Age:', user_info.get('age', 'Not specified')],
+        ['Gender:', user_info.get('gender', 'Not specified')],
+        ['Occupation:', user_info.get('occupation', 'Not specified')],
+        ['Education:', user_info.get('education', 'Not specified')],
+        ['Purpose:', user_info.get('purpose', 'Not specified')]
+    ]
+    
+    user_table = Table(user_data, colWidths=[2*inch, 4*inch])
+    user_table.setStyle(TableStyle([
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5)
+    ]))
+    story.append(user_table)
+    story.append(Spacer(1, 30))
+    
+    # MBTI Results
+    if 'mbti' in results:
+        mbti = results['mbti']
+        story.append(Paragraph("MBTI Personality Type", heading_style))
+        story.append(Paragraph(f"<b>{mbti['type']} - {mbti['name']}</b>", styles['Normal']))
+        story.append(Paragraph(f"Confidence Level: {mbti['confidence']}%", styles['Normal']))
+        story.append(Spacer(1, 10))
+        story.append(Paragraph(mbti['description'], styles['Normal']))
+        story.append(Spacer(1, 20))
+        
+        # MBTI Breakdown
+        mbti_data = [['Dimension', 'Preference', 'Confidence']]
+        for dimension, info in mbti['dimension_breakdown'].items():
+            mbti_data.append([dimension, info['preference'], f"{info['confidence']}%"])
+        
+        mbti_table = Table(mbti_data, colWidths=[2*inch, 1.5*inch, 1.5*inch])
+        mbti_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.lightblue),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 12),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+            ('GRID', (0, 0), (-1, -1), 1, colors.black)
+        ]))
+        story.append(mbti_table)
+        story.append(Spacer(1, 30))
+    
+    # Big Five Scores
+    story.append(Paragraph("Big Five Personality Scores", heading_style))
+    scores_data = [['Trait', 'Score', 'Level']]
+    for trait, score in results['scores'].items():
+        level = get_score_level(score)
+        scores_data.append([trait, f"{score}/100", level])
+    
+    scores_table = Table(scores_data, colWidths=[2.5*inch, 1.5*inch, 1.5*inch])
+    scores_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.darkblue),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 12),
+        ('BACKGROUND', (0, 1), (-1, -1), colors.lightgrey),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black)
+    ]))
+    story.append(scores_table)
+    story.append(Spacer(1, 30))
+    
+    # MBTI Strengths and Career Matches
+    if 'mbti' in results:
+        mbti = results['mbti']
+        
+        story.append(Paragraph("Key Strengths", heading_style))
+        for strength in mbti['strengths'][:5]:  # Limit to top 5
+            story.append(Paragraph(f"• {strength}", styles['Normal']))
+        story.append(Spacer(1, 20))
+        
+        story.append(Paragraph("Recommended Career Paths", heading_style))
+        for career in mbti['careers'][:6]:  # Limit to top 6
+            story.append(Paragraph(f"• {career}", styles['Normal']))
+        story.append(Spacer(1, 30))
+    
+    # Development Suggestions
+    if 'development_suggestions' in results:
+        story.append(Paragraph("Personal Development Recommendations", heading_style))
+        for suggestion in results['development_suggestions']:
+            priority_text = f"[{suggestion['priority']} Priority]"
+            story.append(Paragraph(f"<b>{suggestion['category']} {priority_text}</b>", styles['Normal']))
+            story.append(Paragraph(suggestion['suggestion'], styles['Normal']))
+            story.append(Spacer(1, 10))
+    
+    # Footer
+    story.append(Spacer(1, 30))
+    story.append(Paragraph("---", styles['Normal']))
+    story.append(Paragraph("This report is generated based on scientifically validated personality assessments.", styles['Italic']))
+    story.append(Paragraph("For questions or further analysis, please consult with a qualified professional.", styles['Italic']))
+    
+    # Build PDF
+    doc.build(story)
+    buffer.seek(0)
+    return buffer
+
 def export_results():
-    """Export results as JSON"""
+    """Export results as PDF"""
     if st.session_state.results is None:
         st.error("No results to export")
         return
     
-    export_data = {
-        'test_date': datetime.now().isoformat(),
-        'scores': st.session_state.results['scores'],
-        'responses': st.session_state.responses
-    }
+    # Create PDF
+    pdf_buffer = create_pdf_report()
+    if pdf_buffer is None:
+        st.error("Failed to create PDF report")
+        return
     
-    json_string = json.dumps(export_data, indent=2)
+    user_name = st.session_state.user_info.get('first_name', 'User')
+    filename = f"personality_report_{user_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
     
     st.download_button(
-        label="📥 Download Results (JSON)",
-        data=json_string,
-        file_name=f"personality_test_results_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
-        mime="application/json"
+        label="📥 Download Comprehensive PDF Report",
+        data=pdf_buffer,
+        file_name=filename,
+        mime="application/pdf"
     )
     
-    st.success("Results exported successfully!")
+    st.success("PDF report generated successfully! Click the download button above to save it.")
 
 if __name__ == "__main__":
     main()
